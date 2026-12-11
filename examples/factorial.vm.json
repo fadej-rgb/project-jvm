@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "entry": 0,
+  "functions": [
+    {
+      "name": "main",
+      "params": [],
+      "result": "void",
+      "locals": [],
+      "code": [["READ_I64"], ["CALL", 1], ["PRINT"], ["HALT"]]
+    },
+    {
+      "name": "factorial",
+      "params": ["i64"],
+      "result": "i64",
+      "locals": [],
+      "code": [
+        ["LOAD", 0], ["PUSH_I64", 2], ["LT"], ["JMP_IF_FALSE", 6],
+        ["PUSH_I64", 1], ["RET"],
+        ["LOAD", 0], ["LOAD", 0], ["PUSH_I64", 1], ["SUB"],
+        ["CALL", 1], ["MUL"], ["RET"]
+      ]
+    }
+  ]
+}

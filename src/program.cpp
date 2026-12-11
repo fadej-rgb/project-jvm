@@ -1,0 +1,130 @@
+#include "mephi_vm/program.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <limits>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace mephi_vm {
+namespace {
+
+using Json = nlohmann::json;
+
+std::int64_t integer(const Json& value) {
+    if (!value.is_number_integer() ||
+        (value.is_number_unsigned() &&
+         value.get<std::uint64_t>() > std::numeric_limits<std::int64_t>::max())) {
+        throw std::runtime_error("expected an i64 integer");
+    }
+    return value.get<std::int64_t>();
+}
+
+std::size_t index(const Json& value, std::size_t limit) {
+    const auto number = integer(value);
+    if (number < 0 || static_cast<std::uint64_t>(number) >= limit) {
+        throw std::runtime_error("index out of range");
+    }
+    return static_cast<std::size_t>(number);
+}
+
+Type type(const Json& value, bool allow_void) {
+    if (value == "i64") return Type::i64;
+    if (value == "bool") return Type::boolean;
+    if (allow_void && value == "void") return Type::void_;
+    throw std::runtime_error("invalid type");
+}
+
+const Json::array_t& array(const Json& value) {
+    return value.get_ref<const Json::array_t&>();
+}
+
+std::vector<Type> types(const Json& value) {
+    std::vector<Type> result;
+    for (const auto& item : array(value)) {
+        result.push_back(type(item, false));
+    }
+    return result;
+}
+
+Instruction decode_instruction(const Json& encoded, std::size_t slots,
+                               std::size_t code_size, std::size_t function_count,
+                               std::size_t entry) {
+    const auto& fields = array(encoded);
+    if (fields.empty() || !fields.front().is_string()) {
+        throw std::runtime_error("expected an instruction name");
+    }
+    const auto& name = fields.front().get_ref<const std::string&>();
+    const auto spec = std::ranges::find(instruction_set, name, &InstructionSpec::name);
+    if (spec == instruction_set.end()) {
+        throw std::runtime_error("unknown instruction " + name);
+    }
+    const auto arity = spec->operand == OperandKind::none ? 1u : 2u;
+    if (fields.size() != arity) {
+        throw std::runtime_error("wrong number of operands for " + name);
+    }
+    switch (spec->operand) {
+        case OperandKind::none: return {spec->opcode, std::monostate{}};
+        case OperandKind::i64: return {spec->opcode, integer(fields[1])};
+        case OperandKind::boolean: return {spec->opcode, fields[1].get<bool>()};
+        case OperandKind::local: return {spec->opcode, index(fields[1], slots)};
+        case OperandKind::address: return {spec->opcode, index(fields[1], code_size)};
+        case OperandKind::function: {
+            const auto target = index(fields[1], function_count);
+            if (target == entry) throw std::runtime_error("cannot call the entry function");
+            return {spec->opcode, target};
+        }
+    }
+    throw std::logic_error("invalid operand kind");
+}
+
+Program decode_program(const Json& document) {
+    if (integer(document.at("version")) != 1) {
+        throw std::runtime_error("unsupported program version");
+    }
+    const auto& functions = array(document.at("functions"));
+    Program program{index(document.at("entry"), functions.size()), {}};
+    std::unordered_set<std::string> names;
+    for (std::size_t id = 0; id < functions.size(); ++id) {
+        const auto& encoded = functions[id];
+        auto name = encoded.at("name").get<std::string>();
+        if (name.empty() || !names.insert(name).second) {
+            throw std::runtime_error("empty or duplicate function name");
+        }
+        const bool is_entry = id == program.entry;
+        Function function{name, types(encoded.at("params")),
+                          type(encoded.at("result"), is_entry),
+                          types(encoded.at("locals")), {}};
+        if (is_entry && (!function.params.empty() || function.result != Type::void_)) {
+            throw std::runtime_error(name + ": entry must have signature () -> void");
+        }
+        const auto& code = array(encoded.at("code"));
+        if (code.empty()) throw std::runtime_error(name + ": empty function");
+        for (std::size_t pc = 0; pc < code.size(); ++pc) {
+            try {
+                function.code.push_back(decode_instruction(
+                    code[pc], function.params.size() + function.locals.size(),
+                    code.size(), functions.size(), program.entry));
+            } catch (const std::exception& error) {
+                throw std::runtime_error(name + ":" + std::to_string(pc) + ": " + error.what());
+            }
+        }
+        program.functions.push_back(std::move(function));
+    }
+    return program;
+}
+
+}  // namespace
+
+Program load_program(const std::filesystem::path& path) {
+    try {
+        std::ifstream input(path, std::ios::binary);
+        if (!input) throw std::runtime_error("cannot open program");
+        return decode_program(Json::parse(input));
+    } catch (const std::exception& error) {
+        throw std::runtime_error(path.string() + ":" + error.what());
+    }
+}
+
+}  // namespace mephi_vm

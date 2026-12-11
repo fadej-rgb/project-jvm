@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "entry": 0,
+  "functions": [{
+    "name": "main",
+    "params": [],
+    "result": "void",
+    "locals": ["i64", "i64"],
+    "code": [
+      ["READ_I64"], ["STORE", 0], ["PUSH_I64", 0], ["STORE", 1],
+      ["PUSH_I64", 0], ["LOAD", 0], ["LT"], ["JMP_IF_FALSE", 17],
+      ["LOAD", 1], ["LOAD", 0], ["ADD"], ["STORE", 1],
+      ["LOAD", 0], ["PUSH_I64", 1], ["SUB"], ["STORE", 0], ["JMP", 4],
+      ["LOAD", 1], ["PRINT"], ["HALT"]
+    ]
+  }]
+}
