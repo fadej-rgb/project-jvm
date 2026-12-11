@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
 project(mephi_vm LANGUAGES CXX)
 
 find_package(nlohmann_json 3.11 QUIET)
