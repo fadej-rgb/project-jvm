@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iosfwd>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -66,5 +67,6 @@ struct Program {
 };
 
 Program load_program(const std::filesystem::path& path);
+Program load_program(std::istream& input, std::string_view source);
 
 }  // namespace mephi_vm

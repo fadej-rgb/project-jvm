@@ -1,19 +1,26 @@
+#include "mephi_vm/assembly.hpp"
 #include "mephi_vm/runtime.hpp"
 #include "mephi_vm/verifier.hpp"
 
 #include <iostream>
 
-int main(int argc, char** argv) {
-    const std::string_view command = argc > 1 ? argv[1] : "";
-    const bool trace = command == "run" && argc == 4 && std::string_view(argv[2]) == "--trace";
-    const bool verify_only = command == "verify" && argc == 3;
-    const bool run_command = command == "run" && (argc == 3 || trace);
-    if ((!verify_only && !run_command) || std::string_view(argv[argc - 1]).starts_with("--")) {
-        std::cerr << "usage: vm verify <program.vm.json>\n"
-                     "       vm run [--trace] <program.vm.json>\n";
-        return 2;
-    }
-    const auto* path = argv[argc - 1];
+namespace {
+
+enum class ProgramCommand { run, verify, disassemble };
+
+int usage() {
+    std::cerr << "usage: vm run [--trace] <program.vm.json>\n"
+                 "       vm verify <program.vm.json>\n"
+                 "       vm assemble [--module] <source.vmasm> -o <output>\n"
+                 "       vm disassemble <program.vm.json>\n";
+    return 2;
+}
+
+bool is_path(std::string_view argument) {
+    return !argument.empty() && !argument.starts_with('-');
+}
+
+int handle_program(ProgramCommand command, const char* path, bool trace = false) {
     mephi_vm::Program program;
     try {
         program = mephi_vm::load_program(path);
@@ -21,13 +28,22 @@ int main(int argc, char** argv) {
         std::cerr << "error[load] " << error.what() << '\n';
         return 1;
     }
+    if (command == ProgramCommand::disassemble) {
+        try {
+            mephi_vm::disassemble(program, std::cout);
+        } catch (const std::exception& error) {
+            std::cerr << "error[disassemble] " << path << ": " << error.what() << '\n';
+            return 1;
+        }
+        return 0;
+    }
     try {
         mephi_vm::verify(program);
     } catch (const std::exception& error) {
         std::cerr << "error[verify] " << path << ':' << error.what() << '\n';
         return 1;
     }
-    if (verify_only) return 0;
+    if (command == ProgramCommand::verify) return 0;
 
     try {
         mephi_vm::run(program, std::cin, std::cout, trace ? &std::cerr : nullptr);
@@ -35,4 +51,37 @@ int main(int argc, char** argv) {
         std::cerr << "error[runtime] " << path << ':' << error.what() << '\n';
         return 1;
     }
+    return 0;
+}
+
+int handle_assembly(int argc, char** argv) {
+    const bool module = argc == 6 && std::string_view(argv[2]) == "--module";
+    const int source = module ? 3 : 2;
+    if ((argc != 5 && !module) || !is_path(argv[source]) ||
+        std::string_view(argv[source + 1]) != "-o" || !is_path(argv[source + 2])) {
+        return usage();
+    }
+    try {
+        mephi_vm::assemble(argv[source], argv[source + 2], module);
+    } catch (const std::exception& error) {
+        std::cerr << "error[assemble] " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) return usage();
+    const std::string_view command = argv[1];
+    if (command == "assemble") return handle_assembly(argc, argv);
+    if (command == "run" && argc == 4 && std::string_view(argv[2]) == "--trace" && is_path(argv[3])) {
+        return handle_program(ProgramCommand::run, argv[3], true);
+    }
+    if (argc != 3 || !is_path(argv[2])) return usage();
+    if (command == "run") return handle_program(ProgramCommand::run, argv[2]);
+    if (command == "verify") return handle_program(ProgramCommand::verify, argv[2]);
+    if (command == "disassemble") return handle_program(ProgramCommand::disassemble, argv[2]);
+    return usage();
 }

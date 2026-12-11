@@ -1,0 +1,16 @@
+.entry main
+
+.func main
+.result void
+    PUSH_I64 0
+    READ_I64
+    LT
+    JMP_IF_FALSE nonpositive
+    PUSH_BOOL true
+    JMP print_result
+nonpositive:
+    PUSH_BOOL false
+print_result:
+    PRINT
+    HALT
+.end

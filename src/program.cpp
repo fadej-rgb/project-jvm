@@ -118,12 +118,16 @@ Program decode_program(const Json& document) {
 }  // namespace
 
 Program load_program(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw std::runtime_error(path.string() + ": cannot open program");
+    return load_program(input, path.string());
+}
+
+Program load_program(std::istream& input, std::string_view source) {
     try {
-        std::ifstream input(path, std::ios::binary);
-        if (!input) throw std::runtime_error("cannot open program");
         return decode_program(Json::parse(input));
     } catch (const std::exception& error) {
-        throw std::runtime_error(path.string() + ":" + error.what());
+        throw std::runtime_error(std::string(source) + ": " + error.what());
     }
 }
 
