@@ -10,7 +10,7 @@ if(NOT nlohmann_json_FOUND)
     FetchContent_MakeAvailable(nlohmann_json)
 endif()
 
-add_library(mephi_vm src/program.cpp src/runtime.cpp)
+add_library(mephi_vm src/program.cpp src/runtime.cpp src/verifier.cpp)
 target_compile_features(mephi_vm PUBLIC cxx_std_20)
 target_include_directories(mephi_vm PUBLIC include)
 target_link_libraries(mephi_vm PRIVATE nlohmann_json::nlohmann_json)
@@ -24,4 +24,8 @@ if(BUILD_TESTING)
         "-DVM=$<TARGET_FILE:vm>"
         "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
+    add_test(NAME vm_verifier COMMAND ${CMAKE_COMMAND}
+        "-DVM=$<TARGET_FILE:vm>"
+        "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/verifier.cmake")
 endif()

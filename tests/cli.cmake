@@ -31,5 +31,5 @@ endfunction()
 
 check_program(unknown_opcode [=[["NOPE"]]=] load "unknown instruction")
 check_program(missing_operand [=[["PUSH_I64"]]=] load "wrong number of operands")
-check_program(underflow [=[["PRINT"],["HALT"]]=] runtime "operand stack underflow")
+check_program(underflow [=[["PRINT"],["HALT"]]=] verify "operand stack underflow")
 check_program(zero_division [=[["PUSH_I64",1],["PUSH_I64",0],["DIV"],["PRINT"],["HALT"]]=] runtime "division by zero")
