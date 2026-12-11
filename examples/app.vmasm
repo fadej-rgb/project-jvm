@@ -1,0 +1,19 @@
+.module app
+.import math.twice i64 -> i64
+.export app.main main
+
+.func main
+.result void
+    READ_I64
+    CALL double_input
+    PRINT
+    HALT
+.end
+
+.func double_input
+.params i64
+.result i64
+    LOAD 0
+    CALL math.twice
+    RET
+.end

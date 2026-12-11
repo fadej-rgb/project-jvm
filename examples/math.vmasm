@@ -1,0 +1,11 @@
+.module math
+.export math.twice twice
+
+.func twice
+.params i64
+.result i64
+    LOAD 0
+    PUSH_I64 2
+    MUL
+    RET
+.end

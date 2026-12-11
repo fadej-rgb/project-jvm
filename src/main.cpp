@@ -1,8 +1,12 @@
 #include "mephi_vm/assembly.hpp"
+#include "mephi_vm/linker.hpp"
 #include "mephi_vm/runtime.hpp"
 #include "mephi_vm/verifier.hpp"
 
+#include <fstream>
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
 
 namespace {
 
@@ -12,7 +16,8 @@ int usage() {
     std::cerr << "usage: vm run [--trace] <program.vm.json>\n"
                  "       vm verify <program.vm.json>\n"
                  "       vm assemble [--module] <source.vmasm> -o <output>\n"
-                 "       vm disassemble <program.vm.json>\n";
+                 "       vm disassemble <program.vm.json>\n"
+                 "       vm link --entry <export> <module.vmo.json>... -o <program.vm.json>\n";
     return 2;
 }
 
@@ -70,12 +75,39 @@ int handle_assembly(int argc, char** argv) {
     return 0;
 }
 
+int handle_link(int argc, char** argv) {
+    if (argc < 7 || std::string_view(argv[2]) != "--entry" || !is_path(argv[3]) ||
+        std::string_view(argv[argc - 2]) != "-o" || !is_path(argv[argc - 1])) {
+        return usage();
+    }
+    std::vector<std::filesystem::path> modules;
+    for (int i = 4; i < argc - 2; ++i) {
+        if (!is_path(argv[i])) return usage();
+        modules.emplace_back(argv[i]);
+    }
+    const std::filesystem::path path = argv[argc - 1];
+    try {
+        std::ostringstream program;
+        mephi_vm::link_modules(modules, argv[3], program);
+        std::ofstream output(path);
+        if (!output) throw std::runtime_error(path.string() + ": cannot open output");
+        output << program.view();
+        output.close();
+        if (!output) throw std::runtime_error(path.string() + ": cannot write output");
+    } catch (const std::exception& error) {
+        std::cerr << "error[link] " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2) return usage();
     const std::string_view command = argv[1];
     if (command == "assemble") return handle_assembly(argc, argv);
+    if (command == "link") return handle_link(argc, argv);
     if (command == "run" && argc == 4 && std::string_view(argv[2]) == "--trace" && is_path(argv[3])) {
         return handle_program(ProgramCommand::run, argv[3], true);
     }
