@@ -20,6 +20,7 @@ target_link_libraries(vm PRIVATE mephi_vm)
 
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     add_test(NAME vm_cli COMMAND ${CMAKE_COMMAND}
         "-DVM=$<TARGET_FILE:vm>"
         "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"
@@ -36,4 +37,10 @@ if(BUILD_TESTING)
         "-DVM=$<TARGET_FILE:vm>"
         "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/linker.cmake")
+    add_test(NAME vm_compiler COMMAND ${CMAKE_COMMAND}
+        "-DVM=$<TARGET_FILE:vm>"
+        "-DPYTHON=${Python3_EXECUTABLE}"
+        "-DCOMPILER=${CMAKE_CURRENT_SOURCE_DIR}/tools/compiler.py"
+        "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler.cmake")
 endif()
