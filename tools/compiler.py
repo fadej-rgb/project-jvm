@@ -96,6 +96,7 @@ class Binary(Expr):
 @dataclass
 class Block:
     statements: list[Statement]
+    end: Token
 
 
 @dataclass
@@ -113,6 +114,7 @@ class Assign:
 
 @dataclass
 class Print:
+    token: Token
     value: Expr
 
 
@@ -124,6 +126,7 @@ class Return:
 
 @dataclass
 class If:
+    token: Token
     condition: Expr
     then: Block
     otherwise: Block | None
@@ -131,6 +134,7 @@ class If:
 
 @dataclass
 class While:
+    token: Token
     condition: Expr
     body: Block
 
@@ -221,8 +225,7 @@ class Parser:
         statements = []
         while self.peek().kind not in {"}", "end"}:
             statements.append(self.parse_statement())
-        self.expect("}")
-        return Block(statements)
+        return Block(statements, self.expect("}"))
 
     def parse_statement(self) -> Statement:
         token = self.peek()
@@ -233,9 +236,9 @@ class Parser:
             condition = self.parse_group()
             then = self.parse_block()
             otherwise = self.parse_block() if self.accept("else") else None
-            return If(condition, then, otherwise)
+            return If(token, condition, then, otherwise)
         if token.kind == "while":
-            return While(self.parse_group(), self.parse_block())
+            return While(token, self.parse_group(), self.parse_block())
         if token.kind == "let":
             name = self.expect("name")
             self.expect(":")
@@ -246,7 +249,7 @@ class Parser:
             self.expect("=")
             statement = Assign(token, self.parse_expr())
         elif token.kind == "print":
-            statement = Print(self.parse_group())
+            statement = Print(token, self.parse_group())
         elif token.kind == "return":
             statement = Return(token, self.parse_expr())
         else:
@@ -311,12 +314,16 @@ def require_type(actual: str, expected: str, token: Token) -> None:
 
 
 class Emitter:
-    def __init__(self, function: Function, functions: dict[str, tuple[int, Function]]):
+    def __init__(self, function: Function, functions: dict[str, tuple[int, Function]],
+                 debug_source: str | None = None):
         self.function = function
         self.functions = functions
         self.scopes = [{}]
         self.locals = []
         self.code = []
+        self.debug_source = debug_source
+        self.positions = []
+        self.names = {}
         self.comparison_slots = None
         for slot, param in enumerate(function.params):
             self.declare(param.name, param.type, slot)
@@ -328,20 +335,31 @@ class Emitter:
         except RecursionError:
             raise SourceError(self.current_token, "source nesting is too deep") from None
         if self.function.result == "void":
-            self.emit("HALT")
+            self.emit(self.function.body.end, "HALT")
         elif falls_through:
             raise SourceError(self.function.name, "missing return on some paths")
-        return {
+        result = {
             "name": self.function.name.text,
             "params": [param.type for param in self.function.params],
             "result": self.function.result,
             "locals": self.locals,
             "code": self.code,
         }
+        if self.debug_source:
+            size = len(self.code)
+            result["debug"] = {
+                "source": self.debug_source,
+                "positions": self.positions,
+                "locals": [dict(item, end=min(size, item.get("end", size)))
+                           for item in self.names.values() if item["start"] < size],
+            }
+        return result
 
-    def emit(self, opcode: str, *operands: int | bool) -> int:
+    def emit(self, token: Token, opcode: str, *operands: int | bool) -> int:
         index = len(self.code)
         self.code.append([opcode, *operands])
+        if self.debug_source:
+            self.positions.append([token.line, token.column])
         return index
 
     def patch_jump(self, jump: int) -> None:
@@ -356,6 +374,8 @@ class Emitter:
         if name.text in self.scopes[-1]:
             raise SourceError(name, f"duplicate declaration of {name.text!r}")
         self.scopes[-1][name.text] = (slot, type_)
+        if self.debug_source:
+            self.names[slot] = {"slot": slot, "name": name.text, "start": len(self.code)}
 
     def variable(self, name: Token) -> tuple[int, str]:
         for scope in reversed(self.scopes):
@@ -371,11 +391,21 @@ class Emitter:
             falls_through = self.emit_statement(statement)
             if not falls_through and terminal_end is None:
                 terminal_end = len(self.code)
-        if nested:
-            self.scopes.pop()
+                terminal_slots = len(self.function.params) + len(self.locals)
         # Check unreachable source statements but omit their bytecode.
         if terminal_end is not None:
             del self.code[terminal_end:]
+            del self.positions[terminal_end:]
+            # A later branch may reuse these PCs. Drop names from discarded code.
+            if self.debug_source:
+                for slot in range(terminal_slots, len(self.function.params) + len(self.locals)):
+                    self.names.pop(slot, None)
+        if nested:
+            scope = self.scopes.pop()
+            if self.debug_source:
+                for slot, _ in scope.values():
+                    if slot in self.names:
+                        self.names[slot]["end"] = len(self.code)
         return terminal_end is None
 
     def emit_statement(self, statement: Statement) -> bool:
@@ -385,28 +415,28 @@ class Emitter:
             self.emit_typed(statement.value, statement.type)
             slot = self.allocate_local(statement.type)
             self.declare(statement.name, statement.type, slot)
-            self.emit("STORE", slot)
+            self.emit(statement.name, "STORE", slot)
         elif isinstance(statement, Assign):
             slot, type_ = self.variable(statement.name)
             self.emit_typed(statement.value, type_)
-            self.emit("STORE", slot)
+            self.emit(statement.name, "STORE", slot)
         elif isinstance(statement, Print):
             self.emit_expr(statement.value)
-            self.emit("PRINT")
+            self.emit(statement.token, "PRINT")
         elif isinstance(statement, Return):
             if self.function.result == "void":
                 raise SourceError(statement.token, "return is only allowed in a function")
             self.emit_typed(statement.value, self.function.result)
-            self.emit("RET")
+            self.emit(statement.token, "RET")
             return False
         elif isinstance(statement, If):
             return self.emit_if(statement)
         elif isinstance(statement, While):
             repeat = len(self.code)
             self.emit_typed(statement.condition, "bool")
-            exit_jump = self.emit("JMP_IF_FALSE", 0)
+            exit_jump = self.emit(statement.token, "JMP_IF_FALSE", 0)
             if self.emit_block(statement.body):
-                self.emit("JMP", repeat)
+                self.emit(statement.body.end, "JMP", repeat)
             self.patch_jump(exit_jump)
         else:
             raise AssertionError("unknown statement")
@@ -414,12 +444,12 @@ class Emitter:
 
     def emit_if(self, statement: If) -> bool:
         self.emit_typed(statement.condition, "bool")
-        alternate = self.emit("JMP_IF_FALSE", 0)
+        alternate = self.emit(statement.token, "JMP_IF_FALSE", 0)
         then_falls_through = self.emit_block(statement.then)
         if statement.otherwise is None:
             self.patch_jump(alternate)
             return True
-        end_jump = self.emit("JMP", 0) if then_falls_through else None
+        end_jump = self.emit(statement.then.end, "JMP", 0) if then_falls_through else None
         self.patch_jump(alternate)
         else_falls_through = self.emit_block(statement.otherwise)
         if end_jump is not None:
@@ -433,13 +463,13 @@ class Emitter:
         self.current_token = expression.token
         if isinstance(expression, Literal):
             if isinstance(expression.value, bool):
-                self.emit("PUSH_BOOL", expression.value)
+                self.emit(expression.token, "PUSH_BOOL", expression.value)
                 return "bool"
-            self.emit("PUSH_I64", expression.value)
+            self.emit(expression.token, "PUSH_I64", expression.value)
             return "i64"
         if isinstance(expression, Name):
             slot, type_ = self.variable(expression.token)
-            self.emit("LOAD", slot)
+            self.emit(expression.token, "LOAD", slot)
             return type_
         if isinstance(expression, Call):
             return self.emit_call(expression)
@@ -454,7 +484,7 @@ class Emitter:
         if name == "read":
             if call.args:
                 raise SourceError(call.token, "read expects no arguments")
-            self.emit("READ_I64")
+            self.emit(call.token, "READ_I64")
             return "i64"
         if name not in self.functions:
             raise SourceError(call.token, f"unknown function {name!r}")
@@ -463,25 +493,25 @@ class Emitter:
             raise SourceError(call.token, f"{name!r} expects {len(function.params)} argument(s)")
         for arg, param in zip(call.args, function.params):
             self.emit_typed(arg, param.type)
-        self.emit("CALL", index)
+        self.emit(call.token, "CALL", index)
         return function.result
 
     def emit_unary(self, expression: Unary) -> str:
         op = expression.token.kind
         if op == "!":
             self.emit_typed(expression.operand, "bool")
-            self.invert_bool()
+            self.invert_bool(expression.token)
             return "bool"
         if op == "-":
-            self.emit("PUSH_I64", 0)
+            self.emit(expression.token, "PUSH_I64", 0)
         self.emit_typed(expression.operand, "i64")
         if op == "-":
-            self.emit("SUB")
+            self.emit(expression.token, "SUB")
         return "i64"
 
-    def invert_bool(self) -> None:
-        self.emit("PUSH_BOOL", False)
-        self.emit("EQ")
+    def invert_bool(self, token: Token) -> None:
+        self.emit(token, "PUSH_BOOL", False)
+        self.emit(token, "EQ")
 
     def emit_binary(self, expression: Binary) -> str:
         # A flat sequence such as a - b - c has a left-deep AST. Evaluate that
@@ -501,52 +531,53 @@ class Emitter:
         left, right = expression.left, expression.right
         if op in {"||", "&&"}:
             require_type(left_type, "bool", left.token)
-            self.emit_short_circuit(op, right)
+            self.emit_short_circuit(expression.token, right)
             return "bool"
         if op in {"==", "!="}:
             self.emit_typed(right, left_type)
-            self.emit("EQ")
+            self.emit(expression.token, "EQ")
             if op == "!=":
-                self.invert_bool()
+                self.invert_bool(expression.token)
             return "bool"
         require_type(left_type, "i64", left.token)
         self.emit_typed(right, "i64")
         if op in ARITHMETIC:
-            self.emit(ARITHMETIC[op])
+            self.emit(expression.token, ARITHMETIC[op])
             return "i64"
         if op in {">", "<="}:
-            self.reverse_comparison_operands()
-        self.emit("LT")
+            self.reverse_comparison_operands(expression.token)
+        self.emit(expression.token, "LT")
         if op in {"<=", ">="}:
-            self.invert_bool()
+            self.invert_bool(expression.token)
         return "bool"
 
-    def reverse_comparison_operands(self) -> None:
+    def reverse_comparison_operands(self, token: Token) -> None:
         # LT compares in stack order. Spill only after both operands are evaluated.
         if self.comparison_slots is None:
             self.comparison_slots = self.allocate_local("i64"), self.allocate_local("i64")
         right, left = self.comparison_slots
-        self.emit("STORE", right)
-        self.emit("STORE", left)
-        self.emit("LOAD", right)
-        self.emit("LOAD", left)
+        self.emit(token, "STORE", right)
+        self.emit(token, "STORE", left)
+        self.emit(token, "LOAD", right)
+        self.emit(token, "LOAD", left)
 
-    def emit_short_circuit(self, op: str, right: Expr) -> None:
-        alternate = self.emit("JMP_IF_FALSE", 0)
+    def emit_short_circuit(self, token: Token, right: Expr) -> None:
+        op = token.kind
+        alternate = self.emit(token, "JMP_IF_FALSE", 0)
         if op == "||":
-            self.emit("PUSH_BOOL", True)
+            self.emit(token, "PUSH_BOOL", True)
         else:
             self.emit_typed(right, "bool")
-        end_jump = self.emit("JMP", 0)
+        end_jump = self.emit(token, "JMP", 0)
         self.patch_jump(alternate)
         if op == "||":
             self.emit_typed(right, "bool")
         else:
-            self.emit("PUSH_BOOL", False)
+            self.emit(token, "PUSH_BOOL", False)
         self.patch_jump(end_jump)
 
 
-def compile_source(source: str) -> dict:
+def compile_source(source: str, debug_source: str | None = None) -> dict:
     parser = Parser(lex(source))
     try:
         functions = parser.parse_program()
@@ -561,18 +592,20 @@ def compile_source(source: str) -> dict:
     return {
         "version": 1,
         "entry": 0,
-        "functions": [Emitter(function, signatures).compile() for function in functions],
+        "functions": [Emitter(function, signatures, debug_source).compile() for function in functions],
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Compile Bandit source (.bandit) to BanditVM bytecode (.bvm.json).")
     parser.add_argument("source", type=Path)
+    parser.add_argument("-g", "--debug", action="store_true",
+                        help="include source positions and local variable names")
     parser.add_argument("-o", "--output", required=True, type=Path)
     args = parser.parse_args()
     try:
         source = args.source.read_text(encoding="utf-8-sig")
-        program = compile_source(source)
+        program = compile_source(source, args.source.name if args.debug else None)
     except SourceError as error:
         token = error.token
         print(f"error[compile] {args.source}:{token.line}:{token.column}: {error}", file=sys.stderr)

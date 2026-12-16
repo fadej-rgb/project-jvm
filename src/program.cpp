@@ -80,6 +80,34 @@ Instruction decode_instruction(const Json& encoded, std::size_t slots,
     throw std::logic_error("invalid operand kind");
 }
 
+DebugInfo decode_debug(const Json& data, const Function& function) {
+    DebugInfo info;
+    info.source = data.at("source").get<std::string>();
+    if (info.source.empty()) throw std::runtime_error("empty source name");
+    const auto& positions = array(data.at("positions"));
+    if (positions.size() != function.code.size())
+        throw std::runtime_error("expected one source position per instruction");
+    for (const auto& entry : positions) {
+        const auto& pair = array(entry);
+        if (pair.size() != 2) throw std::runtime_error("expected [line, column]");
+        const auto line = integer(pair[0]);
+        const auto column = integer(pair[1]);
+        if (line < 1 || column < 1) throw std::runtime_error("invalid source position");
+        info.positions.push_back({line, column});
+    }
+    info.names.resize(function.params.size() + function.locals.size());
+    for (const auto& item : array(data.at("locals"))) {
+        auto& slot = info.names[index(item.at("slot"), info.names.size())];
+        if (slot) throw std::runtime_error("duplicate local slot");
+        auto name = item.at("name").get<std::string>();
+        const auto start = index(item.at("start"), positions.size());
+        const auto end = index(item.at("end"), positions.size() + 1);
+        if (name.empty() || start >= end) throw std::runtime_error("invalid local name or scope");
+        slot = LocalName{std::move(name), start, end};
+    }
+    return info;
+}
+
 Program decode_program(const Json& document) {
     if (integer(document.at("version")) != 1) {
         throw std::runtime_error("unsupported program version");
@@ -96,7 +124,7 @@ Program decode_program(const Json& document) {
         const bool is_entry = id == program.entry;
         Function function{name, types(encoded.at("params")),
                           type(encoded.at("result"), is_entry),
-                          types(encoded.at("locals")), {}};
+                          types(encoded.at("locals")), {}, std::nullopt};
         if (is_entry && (!function.params.empty() || function.result != Type::void_)) {
             throw std::runtime_error(name + ": entry must have signature () -> void");
         }
@@ -111,12 +139,26 @@ Program decode_program(const Json& document) {
                 throw std::runtime_error(name + ":" + std::to_string(pc) + ": " + error.what());
             }
         }
+        if (encoded.contains("debug")) {
+            try {
+                function.debug = decode_debug(encoded.at("debug"), function);
+            } catch (const std::exception& error) {
+                throw std::runtime_error(name + ": debug: " + error.what());
+            }
+        }
         program.functions.push_back(std::move(function));
     }
     return program;
 }
 
 }  // namespace
+
+std::string source_suffix(const Function& function, std::size_t pc) {
+    if (!function.debug || pc >= function.debug->positions.size()) return {};
+    const auto& pos = function.debug->positions[pc];
+    return " (" + function.debug->source + ":" + std::to_string(pos.line)
+         + ":" + std::to_string(pos.column) + ")";
+}
 
 Program load_program(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);

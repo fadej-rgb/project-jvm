@@ -2,6 +2,7 @@
 #include "banditvm/linker.hpp"
 #include "banditvm/runtime.hpp"
 #include "banditvm/verifier.hpp"
+#include "debugger.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -10,22 +11,28 @@
 
 namespace {
 
-enum class ProgramCommand { run, verify, disassemble };
+enum class ProgramCommand { run, verify, disassemble, debug };
 
-int usage() {
-    std::cerr << "usage: banditvm run [--trace] <program.bvm.json>\n"
+int usage(bool help = false) {
+    auto& out = help ? std::cout : std::cerr;
+    if (help) out << "BanditVM | stack machine and bytecode tools\n\n";
+    out << "usage: banditvm run [--trace] <program.bvm.json>\n"
+                 "       banditvm debug [--input <file>] <program.bvm.json>\n"
                  "       banditvm verify <program.bvm.json>\n"
                  "       banditvm assemble [--module] <source.bvasm> -o <output>\n"
                  "       banditvm disassemble <program.bvm.json>\n"
                  "       banditvm link --entry <export> <module.bvo.json>... -o <program.bvm.json>\n";
-    return 2;
+    if (help) out << "\nIn debug mode stdin is for commands. Guest input defaults to EOF.\n"
+                     "Compile with -g for Bandit source lines and variable names.\n";
+    return help ? 0 : 2;
 }
 
 bool is_path(std::string_view argument) {
     return !argument.empty() && !argument.starts_with('-');
 }
 
-int handle_program(ProgramCommand command, const char* path, bool trace = false) {
+int handle_program(ProgramCommand command, const char* path, bool trace = false,
+                   const char* input_path = nullptr) {
     banditvm::Program program;
     try {
         program = banditvm::load_program(path);
@@ -49,6 +56,18 @@ int handle_program(ProgramCommand command, const char* path, bool trace = false)
         return 1;
     }
     if (command == ProgramCommand::verify) return 0;
+
+    if (command == ProgramCommand::debug) {
+        std::ifstream input;
+        if (input_path) {
+            input.open(input_path);
+            if (!input) {
+                std::cerr << "error[debug] " << input_path << ": cannot open guest input\n";
+                return 1;
+            }
+        }
+        return banditvm::debug(program, path, input, std::cout, std::cin, std::cerr);
+    }
 
     try {
         banditvm::run(program, std::cin, std::cout, trace ? &std::cerr : nullptr);
@@ -106,6 +125,18 @@ int handle_link(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc < 2) return usage();
     const std::string_view command = argv[1];
+    if (argc == 2 && (command == "--help" || command == "help")) return usage(true);
+    if (command == "debug") {
+        if (argc == 3 && is_path(argv[2]))
+            return handle_program(ProgramCommand::debug, argv[2]);
+        if (argc == 5 && is_path(argv[4])) {
+            if (std::string_view(argv[2]) == "--input" && is_path(argv[3]))
+                return handle_program(ProgramCommand::debug, argv[4], false, argv[3]);
+            if (std::string_view(argv[3]) == "--input" && is_path(argv[2]))
+                return handle_program(ProgramCommand::debug, argv[2], false, argv[4]);
+        }
+        return usage();
+    }
     if (command == "assemble") return handle_assembly(argc, argv);
     if (command == "link") return handle_link(argc, argv);
     if (command == "run" && argc == 4 && std::string_view(argv[2]) == "--trace" && is_path(argv[3])) {

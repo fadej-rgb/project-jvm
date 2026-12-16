@@ -19,7 +19,7 @@ target_compile_features(banditvm_core PUBLIC cxx_std_20)
 target_include_directories(banditvm_core PUBLIC include)
 target_link_libraries(banditvm_core PRIVATE nlohmann_json::nlohmann_json)
 
-add_executable(banditvm src/main.cpp)
+add_executable(banditvm src/main.cpp src/debugger.cpp)
 target_link_libraries(banditvm PRIVATE banditvm_core)
 
 include(CTest)
@@ -30,6 +30,8 @@ if(BUILD_TESTING)
     add_test(NAME vm_runtime COMMAND vm_runtime_tests)
     add_test(NAME vm_integration COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py" "$<TARGET_FILE:banditvm>")
+    add_test(NAME vm_debugger COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger.py" "$<TARGET_FILE:banditvm>")
     add_test(NAME vm_cli COMMAND ${CMAKE_COMMAND}
         "-DVM=$<TARGET_FILE:banditvm>"
         "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"

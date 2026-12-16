@@ -1,0 +1,13 @@
+break factorial:10
+continue
+list
+frames
+locals
+stack
+delete factorial:10
+next
+stack
+finish
+stack
+continue
+quit

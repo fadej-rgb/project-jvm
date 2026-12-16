@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -53,12 +54,30 @@ struct Instruction {
     std::variant<std::monostate, std::int64_t, bool, std::size_t> operand;
 };
 
+struct SourcePosition {
+    std::int64_t line;
+    std::int64_t column;
+};
+
+struct LocalName {
+    std::string name;
+    std::size_t start;
+    std::size_t end;
+};
+
+struct DebugInfo {
+    std::string source;
+    std::vector<SourcePosition> positions;
+    std::vector<std::optional<LocalName>> names;
+};
+
 struct Function {
     std::string name;
     std::vector<Type> params;
     Type result;
     std::vector<Type> locals;
     std::vector<Instruction> code;
+    std::optional<DebugInfo> debug;
 };
 
 struct Program {
@@ -68,5 +87,6 @@ struct Program {
 
 Program load_program(const std::filesystem::path& path);
 Program load_program(std::istream& input, std::string_view source);
+std::string source_suffix(const Function& function, std::size_t pc);
 
 }  // namespace banditvm
