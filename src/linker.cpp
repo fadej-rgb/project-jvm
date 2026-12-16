@@ -1,8 +1,8 @@
-#include "mephi_vm/linker.hpp"
+#include "banditvm/linker.hpp"
 #include "json_input.hpp"
 
-#include "mephi_vm/program.hpp"
-#include "mephi_vm/verifier.hpp"
+#include "banditvm/program.hpp"
+#include "banditvm/verifier.hpp"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -12,7 +12,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace mephi_vm {
+namespace banditvm {
 namespace {
 
 using Json = nlohmann::json;
@@ -217,4 +217,4 @@ void link_modules(const std::vector<std::filesystem::path>& inputs,
     if (!output) throw std::runtime_error("cannot write linked program");
 }
 
-}  // namespace mephi_vm
+}  // namespace banditvm

@@ -13,21 +13,21 @@ function(check_vm name expected_code diagnostic)
 endfunction()
 
 function(write_program name functions)
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${name}.vm.json"
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${name}.bvm.json"
         "{\"version\":1,\"entry\":0,\"functions\":[${functions}]}\n")
 endfunction()
 
 function(check_rejected name location command)
     set(diagnostic "^error\\[verify\\] [^\r\n]*:${location}: [^\r\n]+[\r\n]*$")
-    set(program "${CMAKE_CURRENT_BINARY_DIR}/${name}.vm.json")
+    set(program "${CMAKE_CURRENT_BINARY_DIR}/${name}.bvm.json")
     check_vm("${name} (${command})" 1 "${diagnostic}" "${command}" ${ARGN} "${program}")
 endfunction()
 
-check_vm(valid_loop 0 "^$" verify "${EXAMPLES}/sum.vm.json")
-check_vm(valid_branches 0 "^$" verify "${EXAMPLES}/branch.vm.json")
-check_vm(valid_calls 0 "^$" verify "${EXAMPLES}/factorial.vm.json")
+check_vm(valid_loop 0 "^$" verify "${EXAMPLES}/sum.bvm.json")
+check_vm(valid_branches 0 "^$" verify "${EXAMPLES}/branch.bvm.json")
+check_vm(valid_calls 0 "^$" verify "${EXAMPLES}/factorial.bvm.json")
 
-configure_file("${EXAMPLES}/invalid-stack.vm.json" "${CMAKE_CURRENT_BINARY_DIR}/incompatible_stacks.vm.json" COPYONLY)
+configure_file("${EXAMPLES}/invalid-stack.bvm.json" "${CMAKE_CURRENT_BINARY_DIR}/incompatible_stacks.bvm.json" COPYONLY)
 check_rejected(incompatible_stacks "main:5" verify)
 check_rejected(incompatible_stacks "main:5" run --trace)
 
@@ -75,4 +75,4 @@ write_program(unreachable_underflow [=[
     {"name":"main","params":[],"result":"void","locals":[],"code":[["HALT"],["PRINT"]]}
 ]=])
 check_vm(unreachable_underflow 0 "^$" verify
-    "${CMAKE_CURRENT_BINARY_DIR}/unreachable_underflow.vm.json")
+    "${CMAKE_CURRENT_BINARY_DIR}/unreachable_underflow.bvm.json")

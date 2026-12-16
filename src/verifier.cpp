@@ -1,11 +1,11 @@
-#include "mephi_vm/verifier.hpp"
+#include "banditvm/verifier.hpp"
 
 #include <algorithm>
 #include <deque>
 #include <optional>
 #include <stdexcept>
 
-namespace mephi_vm {
+namespace banditvm {
 namespace {
 
 struct State {
@@ -198,4 +198,4 @@ void verify(const Program& program) {
     }
 }
 
-}  // namespace mephi_vm
+}  // namespace banditvm

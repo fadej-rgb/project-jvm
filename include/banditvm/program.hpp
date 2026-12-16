@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 
-namespace mephi_vm {
+namespace banditvm {
 
 enum class Type { i64, boolean, void_ };
 using Value = std::variant<std::int64_t, bool>;
@@ -69,4 +69,4 @@ struct Program {
 Program load_program(const std::filesystem::path& path);
 Program load_program(std::istream& input, std::string_view source);
 
-}  // namespace mephi_vm
+}  // namespace banditvm

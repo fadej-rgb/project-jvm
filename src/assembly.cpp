@@ -1,5 +1,5 @@
-#include "mephi_vm/assembly.hpp"
-#include "mephi_vm/verifier.hpp"
+#include "banditvm/assembly.hpp"
+#include "banditvm/verifier.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <unordered_map>
 
-namespace mephi_vm {
+namespace banditvm {
 namespace {
 
 using Json = nlohmann::json;
@@ -401,4 +401,4 @@ void disassemble(const Program& program, std::ostream& output) {
     if (!output) throw std::runtime_error("cannot write disassembly");
 }
 
-}  // namespace mephi_vm
+}  // namespace banditvm

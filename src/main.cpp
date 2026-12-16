@@ -1,7 +1,7 @@
-#include "mephi_vm/assembly.hpp"
-#include "mephi_vm/linker.hpp"
-#include "mephi_vm/runtime.hpp"
-#include "mephi_vm/verifier.hpp"
+#include "banditvm/assembly.hpp"
+#include "banditvm/linker.hpp"
+#include "banditvm/runtime.hpp"
+#include "banditvm/verifier.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -13,11 +13,11 @@ namespace {
 enum class ProgramCommand { run, verify, disassemble };
 
 int usage() {
-    std::cerr << "usage: vm run [--trace] <program.vm.json>\n"
-                 "       vm verify <program.vm.json>\n"
-                 "       vm assemble [--module] <source.vmasm> -o <output>\n"
-                 "       vm disassemble <program.vm.json>\n"
-                 "       vm link --entry <export> <module.vmo.json>... -o <program.vm.json>\n";
+    std::cerr << "usage: banditvm run [--trace] <program.bvm.json>\n"
+                 "       banditvm verify <program.bvm.json>\n"
+                 "       banditvm assemble [--module] <source.bvasm> -o <output>\n"
+                 "       banditvm disassemble <program.bvm.json>\n"
+                 "       banditvm link --entry <export> <module.bvo.json>... -o <program.bvm.json>\n";
     return 2;
 }
 
@@ -26,16 +26,16 @@ bool is_path(std::string_view argument) {
 }
 
 int handle_program(ProgramCommand command, const char* path, bool trace = false) {
-    mephi_vm::Program program;
+    banditvm::Program program;
     try {
-        program = mephi_vm::load_program(path);
+        program = banditvm::load_program(path);
     } catch (const std::exception& error) {
         std::cerr << "error[load] " << error.what() << '\n';
         return 1;
     }
     if (command == ProgramCommand::disassemble) {
         try {
-            mephi_vm::disassemble(program, std::cout);
+            banditvm::disassemble(program, std::cout);
         } catch (const std::exception& error) {
             std::cerr << "error[disassemble] " << path << ": " << error.what() << '\n';
             return 1;
@@ -43,7 +43,7 @@ int handle_program(ProgramCommand command, const char* path, bool trace = false)
         return 0;
     }
     try {
-        mephi_vm::verify(program);
+        banditvm::verify(program);
     } catch (const std::exception& error) {
         std::cerr << "error[verify] " << path << ':' << error.what() << '\n';
         return 1;
@@ -51,7 +51,7 @@ int handle_program(ProgramCommand command, const char* path, bool trace = false)
     if (command == ProgramCommand::verify) return 0;
 
     try {
-        mephi_vm::run(program, std::cin, std::cout, trace ? &std::cerr : nullptr);
+        banditvm::run(program, std::cin, std::cout, trace ? &std::cerr : nullptr);
     } catch (const std::exception& error) {
         std::cerr << "error[runtime] " << path << ':' << error.what() << '\n';
         return 1;
@@ -67,7 +67,7 @@ int handle_assembly(int argc, char** argv) {
         return usage();
     }
     try {
-        mephi_vm::assemble(argv[source], argv[source + 2], module);
+        banditvm::assemble(argv[source], argv[source + 2], module);
     } catch (const std::exception& error) {
         std::cerr << "error[assemble] " << error.what() << '\n';
         return 1;
@@ -88,7 +88,7 @@ int handle_link(int argc, char** argv) {
     const std::filesystem::path path = argv[argc - 1];
     try {
         std::ostringstream program;
-        mephi_vm::link_modules(modules, argv[3], program);
+        banditvm::link_modules(modules, argv[3], program);
         std::ofstream output(path);
         if (!output) throw std::runtime_error(path.string() + ": cannot open output");
         output << program.view();

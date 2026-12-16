@@ -1,10 +1,10 @@
 #pragma once
 
-#include "mephi_vm/program.hpp"
+#include "banditvm/program.hpp"
 
-namespace mephi_vm {
+namespace banditvm {
 
 // Checks reachable instructions in each decoded function. Throws std::runtime_error on failure.
 void verify(const Program& program);
 
-}  // namespace mephi_vm
+}  // namespace banditvm

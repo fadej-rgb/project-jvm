@@ -1,6 +1,6 @@
-#include "mephi_vm/program.hpp"
-#include "mephi_vm/runtime.hpp"
-#include "mephi_vm/verifier.hpp"
+#include "banditvm/program.hpp"
+#include "banditvm/runtime.hpp"
+#include "banditvm/verifier.hpp"
 
 #include <iostream>
 #include <sstream>
@@ -23,17 +23,17 @@ void test_frames() {
             ]}
         ]
     })");
-    const auto program = mephi_vm::load_program(source, "frames");
-    mephi_vm::verify(program);
+    const auto program = banditvm::load_program(source, "frames");
+    banditvm::verify(program);
     std::istringstream input("  +10\n-2");
     std::ostringstream output, trace;
-    mephi_vm::run(program, input, output, &trace);
+    banditvm::run(program, input, output, &trace);
     if (output.str() != "107\n10\n" ||
         trace.str().find("main:5 CALL [100, 10, 3]\ndifference:0 LOAD []\n") == std::string::npos ||
         trace.str().find("difference:5 RET [7]\nmain:6 ADD [100, 7]\n") == std::string::npos) {
         throw std::runtime_error("nested call corrupted the frame or trace:\n" + trace.str());
     }
-    mephi_vm::run(program, input, output);
+    banditvm::run(program, input, output);
     if (output.str() != "107\n10\n95\n-2\n")
         throw std::runtime_error("unexpected output on reuse: " + output.str());
 }

@@ -3,15 +3,15 @@ set(work "${CMAKE_CURRENT_BINARY_DIR}/compiler-tests")
 file(MAKE_DIRECTORY "${work}")
 set(input_file "${work}/stdin.txt")
 file(WRITE "${input_file}" "5\n")
-set(program "${work}/compiled.vm.json")
+set(program "${work}/compiled.bvm.json")
 
-check_command(compile_sum 0 "" "^$" "${PYTHON}" "${COMPILER}" "${EXAMPLES}/sum.mvm" -o "${program}")
+check_command(compile_sum 0 "" "^$" "${PYTHON}" "${COMPILER}" "${EXAMPLES}/sum.bandit" -o "${program}")
 check_command(verify_sum 0 "" "^$" "${VM}" verify "${program}")
 check_command(run_sum 0 "15\n" "^$" "${VM}" run "${program}")
 file(WRITE "${input_file}" "-1\n")
 check_command(run_sum_negative 0 "0\n" "^$" "${VM}" run "${program}")
 
-set(source "${work}/branches.mvm")
+set(source "${work}/branches.bandit")
 file(WRITE "${source}" [=[
 fn choose(n: i64, flag: bool) -> i64 {
     if (flag) {
@@ -47,10 +47,10 @@ check_command(compile_expressions 0 "" "^$" "${PYTHON}" "${COMPILER}" "${source}
 check_command(run_expressions 0 "false\ntrue\ntrue\ntrue\n-9223372036854775808\n" "^$"
     "${VM}" run "${program}")
 
-set(bad_source "${work}/bad.mvm")
+set(bad_source "${work}/bad.bandit")
 function(check_source_error name text)
     file(WRITE "${bad_source}" "${text}")
-    check_command("${name}" 1 "" "bad\\.mvm:[0-9]+:[0-9]+:"
+    check_command("${name}" 1 "" "bad\\.bandit:[0-9]+:[0-9]+:"
         "${PYTHON}" "${COMPILER}" "${bad_source}" -o "${program}")
 endfunction()
 check_source_error(syntax "main { print(3) }")

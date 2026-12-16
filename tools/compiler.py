@@ -566,7 +566,7 @@ def compile_source(source: str) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Compile an MVM source file to VM JSON.")
+    parser = argparse.ArgumentParser(description="Compile Bandit source (.bandit) to BanditVM bytecode (.bvm.json).")
     parser.add_argument("source", type=Path)
     parser.add_argument("-o", "--output", required=True, type=Path)
     args = parser.parse_args()

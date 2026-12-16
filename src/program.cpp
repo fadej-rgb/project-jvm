@@ -1,4 +1,4 @@
-#include "mephi_vm/program.hpp"
+#include "banditvm/program.hpp"
 #include "json_input.hpp"
 
 #include <algorithm>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <unordered_set>
 
-namespace mephi_vm {
+namespace banditvm {
 namespace {
 
 using Json = nlohmann::json;
@@ -132,4 +132,4 @@ Program load_program(std::istream& input, std::string_view source) {
     }
 }
 
-}  // namespace mephi_vm
+}  // namespace banditvm

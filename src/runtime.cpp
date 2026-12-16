@@ -1,4 +1,4 @@
-#include "mephi_vm/runtime.hpp"
+#include "banditvm/runtime.hpp"
 
 #include <charconv>
 #include <iostream>
@@ -6,7 +6,7 @@
 #include <optional>
 #include <stdexcept>
 
-namespace mephi_vm {
+namespace banditvm {
 namespace {
 
 struct Frame {
@@ -199,4 +199,4 @@ void run(const Program& program, std::istream& input, std::ostream& output, std:
     }
 }
 
-}  // namespace mephi_vm
+}  // namespace banditvm

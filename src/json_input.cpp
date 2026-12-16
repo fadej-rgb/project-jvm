@@ -7,7 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace mephi_vm {
+namespace banditvm {
 
 nlohmann::json read_json(std::istream& input) {
     // The JSON lexer treats a raw NUL as end of input, even before trailing data.
@@ -33,4 +33,4 @@ nlohmann::json read_json(std::istream& input) {
     });
 }
 
-}  // namespace mephi_vm
+}  // namespace banditvm
