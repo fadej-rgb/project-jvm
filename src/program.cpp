@@ -1,4 +1,5 @@
 #include "mephi_vm/program.hpp"
+#include "json_input.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -125,7 +126,7 @@ Program load_program(const std::filesystem::path& path) {
 
 Program load_program(std::istream& input, std::string_view source) {
     try {
-        return decode_program(Json::parse(input));
+        return decode_program(read_json(input));
     } catch (const std::exception& error) {
         throw std::runtime_error(std::string(source) + ": " + error.what());
     }

@@ -322,7 +322,11 @@ class Emitter:
             self.declare(param.name, param.type, slot)
 
     def compile(self) -> dict:
-        falls_through = self.emit_block(self.function.body, nested=False)
+        self.current_token = self.function.name
+        try:
+            falls_through = self.emit_block(self.function.body, nested=False)
+        except RecursionError:
+            raise SourceError(self.current_token, "source nesting is too deep") from None
         if self.function.result == "void":
             self.emit("HALT")
         elif falls_through:
@@ -426,6 +430,7 @@ class Emitter:
         require_type(self.emit_expr(expression), expected, expression.token)
 
     def emit_expr(self, expression: Expr) -> str:
+        self.current_token = expression.token
         if isinstance(expression, Literal):
             if isinstance(expression.value, bool):
                 self.emit("PUSH_BOOL", expression.value)
@@ -479,19 +484,32 @@ class Emitter:
         self.emit("EQ")
 
     def emit_binary(self, expression: Binary) -> str:
+        # A flat sequence such as a - b - c has a left-deep AST. Evaluate that
+        # spine iteratively, preserving source order and short-circuit jumps.
+        pending = []
+        left = expression
+        while isinstance(left, Binary):
+            pending.append(left)
+            left = left.left
+        result = self.emit_expr(left)
+        for binary in reversed(pending):
+            result = self.emit_binary_rhs(binary, result)
+        return result
+
+    def emit_binary_rhs(self, expression: Binary, left_type: str) -> str:
         op = expression.token.kind
         left, right = expression.left, expression.right
         if op in {"||", "&&"}:
-            self.emit_short_circuit(op, left, right)
+            require_type(left_type, "bool", left.token)
+            self.emit_short_circuit(op, right)
             return "bool"
         if op in {"==", "!="}:
-            left_type = self.emit_expr(left)
             self.emit_typed(right, left_type)
             self.emit("EQ")
             if op == "!=":
                 self.invert_bool()
             return "bool"
-        self.emit_typed(left, "i64")
+        require_type(left_type, "i64", left.token)
         self.emit_typed(right, "i64")
         if op in ARITHMETIC:
             self.emit(ARITHMETIC[op])
@@ -513,8 +531,7 @@ class Emitter:
         self.emit("LOAD", right)
         self.emit("LOAD", left)
 
-    def emit_short_circuit(self, op: str, left: Expr, right: Expr) -> None:
-        self.emit_typed(left, "bool")
+    def emit_short_circuit(self, op: str, right: Expr) -> None:
         alternate = self.emit("JMP_IF_FALSE", 0)
         if op == "||":
             self.emit("PUSH_BOOL", True)
@@ -530,7 +547,11 @@ class Emitter:
 
 
 def compile_source(source: str) -> dict:
-    functions = Parser(lex(source)).parse_program()
+    parser = Parser(lex(source))
+    try:
+        functions = parser.parse_program()
+    except RecursionError:
+        raise SourceError(parser.peek(), "source nesting is too deep") from None
     signatures = {}
     for index, function in enumerate(functions):
         name = function.name.text
@@ -555,6 +576,12 @@ def main() -> int:
     except SourceError as error:
         token = error.token
         print(f"error[compile] {args.source}:{token.line}:{token.column}: {error}", file=sys.stderr)
+        return 1
+    except UnicodeDecodeError as error:
+        prefix = error.object[:error.start].decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+        line = prefix.count("\n") + 1
+        column = len(prefix) - prefix.rfind("\n")
+        print(f"error[compile] {args.source}:{line}:{column}: invalid UTF-8", file=sys.stderr)
         return 1
     except (OSError, UnicodeError) as error:
         print(f"error[compile] {args.source}: {error}", file=sys.stderr)

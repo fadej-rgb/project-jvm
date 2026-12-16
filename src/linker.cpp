@@ -1,4 +1,5 @@
 #include "mephi_vm/linker.hpp"
+#include "json_input.hpp"
 
 #include "mephi_vm/program.hpp"
 #include "mephi_vm/verifier.hpp"
@@ -79,7 +80,7 @@ Module load_module(const std::filesystem::path& path) {
     try {
         std::ifstream input(path, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open module");
-        auto document = Json::parse(input);
+        auto document = read_json(input);
         const auto& version = document.at("version");
         if (!version.is_number_integer() || version != 1) {
             throw std::runtime_error("unsupported module version");

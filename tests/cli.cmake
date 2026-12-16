@@ -7,6 +7,7 @@ function(check_run name program input expected_output expected_code diagnostic)
         OUTPUT_VARIABLE output
         ERROR_VARIABLE errors
         RESULT_VARIABLE code
+        TIMEOUT 10
     )
     if(NOT code STREQUAL expected_code OR NOT output STREQUAL expected_output
        OR NOT errors MATCHES "${diagnostic}")

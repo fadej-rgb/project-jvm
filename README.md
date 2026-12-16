@@ -4,7 +4,7 @@
 
 ## Сборка
 
-Требуются CMake 3.20 или новее и компилятор C++20. Для компилятора `.mvm` и сквозных тестов нужен Python 3.10 или новее. Если `nlohmann/json` не установлен, CMake скачает его при настройке.
+Требуются CMake 3.20 или новее и компилятор C++20. Для компилятора `.mvm` и сквозных тестов нужен Python 3.10 или новее. CMake ищет установленный `nlohmann/json` версии 3.11 или новее. Если пакет не найден, CMake скачает версию 3.11.3 и проверит SHA-256 архива.
 
 ```sh
 cmake -S . -B build
@@ -14,21 +14,24 @@ ctest --test-dir build --output-on-failure
 
 Для многоконфигурационного генератора, например Visual Studio, укажите `--config Debug` при сборке и `-C Debug` при запуске CTest. Сборку только C++-инструментов можно настроить с `-DBUILD_TESTING=OFF`.
 
+Для сборки без сети можно передать CMake путь к распакованным исходникам библиотеки с файлом `CMakeLists.txt` через `-DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=/path/to/json`.
+
 ## Запуск
 
-Передайте число `5` через стандартный ввод. Программа выведет `15`.
+Одна сборка запускает разные программы. Сумма от 1 до 5 равна `15`, а проверка знака для 1 и 0 выдаёт `true` и `false`.
 
 ```sh
 ./build/vm verify examples/sum.vm.json
-./build/vm run examples/sum.vm.json
-./build/vm run --trace examples/sum.vm.json
+printf '5\n' | ./build/vm run examples/sum.vm.json
+printf '1\n' | ./build/vm run examples/branch.vm.json
+printf '0\n' | ./build/vm run examples/branch.vm.json
 ```
 
 `verify` проверяет типы стека, инициализацию локальных переменных и сигнатуры вызовов. Команда возвращает код 0 при успехе. `run` выполняет ту же проверку перед исполнением.
 
 Код завершения `0` означает успех, `1` — ошибку файла или программы, `2` — неверные аргументы CLI. Вывод программы остаётся в stdout. Диагностика и трассировка идут в stderr. Трассировка показывает функцию, номер и имя инструкции, а также стек перед исполнением.
 
-В Windows используйте `build\vm.exe` или `build\Debug\vm.exe` в зависимости от генератора CMake.
+В Windows используйте `build\vm.exe` или `build\Debug\vm.exe` в зависимости от генератора CMake. В PowerShell передать число можно командой `"5" | .\build\Debug\vm.exe run examples/sum.vm.json`.
 
 ## Ассемблирование
 
@@ -67,3 +70,20 @@ python3 tools/compiler.py examples/sum.mvm -o build/compiled-sum.vm.json
 На Windows можно использовать `py -3` вместо `python3`. Пример суммирует числа от 1 до введённого числа и на входе `5` печатает `15`.
 
 Исходник содержит блок `main` и функции вида `fn name(x: i64) -> i64 { return x; }`. В языке есть типы `i64` и `bool`, объявления `let`, присваивания, блоки, `if/else`, `while`, вызовы, `read()` и `print(expr)`. Вложенный блок может объявлять своё имя, перекрывая внешнее. Логические `&&` и `||` вычисляют правую часть только при необходимости. Ошибка компиляции указывает файл, строку и столбец.
+
+## Рекурсия и диагностика
+
+```sh
+python3 tools/compiler.py examples/factorial.mvm -o build/factorial.vm.json
+printf '5\n' | ./build/vm run --trace build/factorial.vm.json
+./build/vm verify examples/invalid-stack.vm.json
+python3 tools/compiler.py examples/divide.mvm -o build/divide.vm.json
+./build/vm verify build/divide.vm.json
+printf '0\n' | ./build/vm run build/divide.vm.json
+```
+
+Факториал печатает `120`. В трассе после `factorial:10 CALL [5, 4]` начинается новый кадр с пустым стеком. Перед умножением в исходном кадре на стеке лежат `[5, 24]`.
+
+Две команды намеренно завершаются с кодом 1. В `invalid-stack.vm.json` верификатор отклоняет слияние ветвей с типами `bool` и `i64` в `main:5`. Программа `divide` проходит проверку, а при вводе нуля выдаёт ошибку исполнения в `main:4`.
+
+Верификатор проверяет типы и инициализацию, но не гарантирует завершение программы. Время исполнения и глубина стека вызовов не ограничены самой ВМ. Глубина вложенности исходных конструкций ограничена рекурсией Python.

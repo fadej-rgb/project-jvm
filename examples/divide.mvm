@@ -1,0 +1,4 @@
+main {
+    let divisor: i64 = read();
+    print(10 / divisor);
+}

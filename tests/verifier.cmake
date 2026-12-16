@@ -27,13 +27,16 @@ check_vm(valid_loop 0 "^$" verify "${EXAMPLES}/sum.vm.json")
 check_vm(valid_branches 0 "^$" verify "${EXAMPLES}/branch.vm.json")
 check_vm(valid_calls 0 "^$" verify "${EXAMPLES}/factorial.vm.json")
 
-write_program(incompatible_stacks [=[
+configure_file("${EXAMPLES}/invalid-stack.vm.json" "${CMAKE_CURRENT_BINARY_DIR}/incompatible_stacks.vm.json" COPYONLY)
+check_rejected(incompatible_stacks "main:5" verify)
+check_rejected(incompatible_stacks "main:5" run --trace)
+
+write_program(growing_loop [=[
     {"name":"main","params":[],"result":"void","locals":[],"code":[
-        ["PUSH_BOOL",true], ["JMP_IF_FALSE",4], ["PUSH_BOOL",true], ["JMP",5],
-        ["PUSH_I64",7], ["PRINT"], ["HALT"]
+        ["PUSH_I64",1], ["JMP",0]
     ]}
 ]=])
-check_rejected(incompatible_stacks "main:5" verify)
+check_rejected(growing_loop "main:0" verify)
 
 # The longer path reaches LOAD after the shorter path initializes the slot.
 # The verifier must revisit LOAD once the incoming state loses that guarantee.
@@ -48,12 +51,15 @@ check_rejected(lost_initialization "main:6" verify)
 check_rejected(lost_initialization "main:6" run --trace)
 
 write_program(wrong_return [=[
-    {"name":"main","params":[],"result":"void","locals":[],"code":[["HALT"]]},
+    {"name":"main","params":[],"result":"void","locals":[],"code":[
+        ["PUSH_I64",123], ["PRINT"], ["HALT"]
+    ]},
     {"name":"helper","params":[],"result":"i64","locals":[],"code":[
         ["PUSH_BOOL",true], ["RET"]
     ]}
 ]=])
 check_rejected(wrong_return "helper:1" verify)
+check_rejected(wrong_return "helper:1" run --trace)
 
 write_program(wrong_arguments [=[
     {"name":"main","params":[],"result":"void","locals":[],"code":[

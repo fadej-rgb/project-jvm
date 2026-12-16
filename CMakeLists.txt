@@ -13,7 +13,8 @@ if(NOT nlohmann_json_FOUND)
     FetchContent_MakeAvailable(nlohmann_json)
 endif()
 
-add_library(mephi_vm src/program.cpp src/runtime.cpp src/verifier.cpp src/assembly.cpp src/linker.cpp)
+add_library(mephi_vm src/program.cpp src/json_input.cpp src/runtime.cpp src/verifier.cpp
+    src/assembly.cpp src/linker.cpp)
 target_compile_features(mephi_vm PUBLIC cxx_std_20)
 target_include_directories(mephi_vm PUBLIC include)
 target_link_libraries(mephi_vm PRIVATE nlohmann_json::nlohmann_json)
@@ -24,6 +25,11 @@ target_link_libraries(vm PRIVATE mephi_vm)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+    add_executable(vm_runtime_tests tests/runtime.cpp)
+    target_link_libraries(vm_runtime_tests PRIVATE mephi_vm)
+    add_test(NAME vm_runtime COMMAND vm_runtime_tests)
+    add_test(NAME vm_integration COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py" "$<TARGET_FILE:vm>")
     add_test(NAME vm_cli COMMAND ${CMAKE_COMMAND}
         "-DVM=$<TARGET_FILE:vm>"
         "-DEXAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/examples"

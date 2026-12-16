@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "entry": 0,
+  "functions": [{
+    "name": "main",
+    "params": [],
+    "result": "void",
+    "locals": [],
+    "code": [
+      ["PUSH_BOOL", true], ["JMP_IF_FALSE", 4],
+      ["PUSH_BOOL", true], ["JMP", 5],
+      ["PUSH_I64", 7], ["PRINT"], ["HALT"]
+    ]
+  }]
+}
